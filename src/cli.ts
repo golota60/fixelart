@@ -90,15 +90,22 @@ program
       ? path.resolve(options.output)
       : path.join(parsedInput.dir, `${parsedInput.name}-fixed.png`);
     const png = PNG.sync.read(fs.readFileSync(inputPath));
-    const fixed = fixImage(png, {
-      outPixWidth: options.pixelWidth,
-      outPixHeight: options.pixelHeight,
+    const result = fixImage(png, {
+      grid: {
+        mode: "manual",
+        blockWidth: options.pixelWidth,
+        blockHeight: options.pixelHeight,
+      },
       strategy: options.algo,
       tolerance: options.tolerance,
-      shrinkOutput: options.shrink,
+      scale: options.shrink
+        ? 1
+        : options.pixelWidth === options.pixelHeight
+          ? options.pixelWidth
+          : undefined,
     });
 
-    fs.writeFileSync(outputPath, PNG.sync.write(fixed));
+    fs.writeFileSync(outputPath, PNG.sync.write(result.image as unknown as PNG));
     process.stdout.write(`Wrote ${outputPath}\n`);
   });
 

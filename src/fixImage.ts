@@ -1,175 +1,78 @@
-import {
-  Block,
-  FixOptions,
-  MinimumData,
-  Pixel,
-  Strategies,
-  getAverageOfColors,
-  getCubicMeanOfColors,
-  getGeometricMeanOfColors,
-  getHarmonicMeanOfColors,
-  getMajorityColor,
-  getMidrangeOfColors,
-  getQuadraticMeanOfColors,
-} from "./utils";
+import { FixelartInputError } from "./errors";
+import { resolveManualGrid } from "./grid/manual";
+import { FixOptions, FixResult, ImageDataLike } from "./types";
 
-export const fixImage = <T extends MinimumData>(
-  png: T,
-  {
-    outPixWidth,
-    outPixHeight,
-    strategy,
-    tolerance = 1,
-    shrinkOutput = false,
-  }: FixOptions
-): T => {
-  const imageHeight = png.height;
-  const imageWidth = png.width;
-  let imageData = [...png.data];
-
-  const pixBlockSizeWidth = Number((imageWidth / outPixWidth).toFixed(0));
-  const pixBlockSizeHeight = Number((imageHeight / outPixHeight).toFixed(0));
-
-  // Round down the image to width and height mathcing X*pixel
-  const adjustedWidth = Math.floor(imageWidth / outPixWidth) * outPixWidth;
-  const adjustedHeight = Math.floor(imageHeight / outPixHeight) * outPixHeight;
-
-  const widthOffset = imageWidth - adjustedWidth;
-  const heightOffset = imageHeight - adjustedHeight;
-
-  let blocks: Array<Block> = [];
-
-  // 1. Split into blocks
-  for (let hI = 0; hI < adjustedHeight; hI++) {
-    for (let wI = 0; wI < adjustedWidth; wI++) {
-      const idStart = imageWidth * hI + wI; // - widthOffset * wI - heightOffset * hI;
-      const idx = idStart << 2;
-      const currentPixel: Pixel = [
-        imageData[idx],
-        imageData[idx + 1],
-        imageData[idx + 2],
-        imageData[idx + 3],
-      ];
-
-      const colIndex = wI % outPixWidth;
-      const rowIndex = hI % outPixHeight;
-
-      // this means we're at the row level of a new block
-      if (rowIndex === 0 && colIndex === 0) {
-        blocks.push([currentPixel]);
-      } else {
-        // Push to a corresponding block
-        // Logic is
-        // - take the amount of blocks "over the current block"
-        // - and add the current column in the row we're currently traversing
-        const blockIndex =
-          Math.floor(hI / outPixHeight) * Math.floor(imageWidth / outPixWidth) +
-          Math.floor(wI / outPixWidth);
-
-        blocks[blockIndex].push(currentPixel);
-      }
-    }
+export const fixImage = (
+  image: ImageDataLike,
+  options: FixOptions,
+): FixResult => {
+  if (
+    !Number.isInteger(image.width) ||
+    image.width <= 0 ||
+    !Number.isInteger(image.height) ||
+    image.height <= 0
+  ) {
+    throw new FixelartInputError(
+      "INVALID_IMAGE_DIMENSIONS",
+      "Image width and height must be positive integers",
+    );
   }
 
-  // 2. Go through the blocks and mutate png according to strategy
-  for (let bI = 0; bI < blocks.length; bI++) {
-    const block = blocks[bI];
-    const { color, occurences } = getMajorityColor(block, tolerance);
-
-    const average = getAverageOfColors(block);
-    switch (strategy) {
-      case Strategies.AVERAGE:
-        blocks[bI] = new Array(block.length).fill(average);
-        break;
-      case Strategies.MAJORITY:
-        // if the color is +/- tolerance value we treat it the same
-        // e.g. 111,111,111,255 would equal 112,112,112,255 if tolerance > 1.
-        // This is to account for potential export discrepancies
-        // TODO: make it inputtable?
-
-        blocks[bI] = new Array(block.length).fill(color);
-        break;
-      case Strategies.HARMONIC:
-        const harmonic = getHarmonicMeanOfColors(block);
-
-        blocks[bI] = new Array(block.length).fill(harmonic);
-        break;
-      case Strategies.GEOMETRIC:
-        const geometric = getGeometricMeanOfColors(block);
-
-        blocks[bI] = new Array(block.length).fill(geometric);
-        break;
-      case Strategies.MIDRANGE:
-        const midrange = getMidrangeOfColors(block);
-
-        blocks[bI] = new Array(block.length).fill(midrange);
-        break;
-      case Strategies.QUADRATIC:
-        const quadratic = getQuadraticMeanOfColors(block);
-
-        blocks[bI] = new Array(block.length).fill(quadratic);
-        break;
-      case Strategies.CUBIC:
-        const cubic = getCubicMeanOfColors(block);
-
-        blocks[bI] = new Array(block.length).fill(cubic);
-        break;
-      // get all the alg cases
-      default:
-        const coverage: number = occurences / (outPixWidth * outPixHeight);
-        if (typeof strategy !== "number") {
-          throw new Error("There is no such strategy");
-        }
-
-        if (coverage >= strategy) {
-          blocks[bI] = new Array(block.length).fill(color);
-        } else {
-          blocks[bI] = new Array(block.length).fill(average);
-        }
-        break;
-    }
+  if (
+    !Array.isArray(image.data) &&
+    !(image.data instanceof Uint8Array) &&
+    !(image.data instanceof Uint8ClampedArray)
+  ) {
+    throw new FixelartInputError(
+      "INVALID_RGBA_DATA",
+      "RGBA data must be a supported byte container",
+    );
   }
 
-  if (shrinkOutput) {
-    const outData = blocks.flatMap((e) => e[0]);
-    return {
-      ...png,
-      width: adjustedWidth / outPixWidth,
-      height: adjustedHeight / outPixHeight,
-      data: outData,
-    };
-  } else {
-    // 3. De-blockify png and mutate it
-    for (let hI = 0; hI < adjustedHeight; hI++) {
-      for (let wI = 0; wI < adjustedWidth; wI++) {
-        const idStart = adjustedWidth * hI + wI;
-        // effectively start of data
-        const idx = idStart << 2;
-
-        const colIndex = wI % outPixWidth;
-        const rowIndex = hI % outPixHeight;
-
-        // Amount of things "over" the current block
-        const currentBlockIndex =
-          Math.floor(hI / outPixHeight) * Math.floor(imageWidth / outPixWidth) +
-          Math.floor(wI / outPixWidth);
-
-        const currentBlock = blocks[currentBlockIndex];
-
-        const baseIndex = Math.floor(hI % outPixHeight);
-
-        imageData[idx] = currentBlock[baseIndex + colIndex][0];
-        imageData[idx + 1] = currentBlock[baseIndex + colIndex][1];
-        imageData[idx + 2] = currentBlock[baseIndex + colIndex][2];
-        imageData[idx + 3] = currentBlock[baseIndex + colIndex][3];
-      }
-    }
-
-    return {
-      ...png,
-      width: adjustedWidth,
-      height: adjustedHeight,
-      data: imageData,
-    };
+  if (image.data.length !== image.width * image.height * 4) {
+    throw new FixelartInputError(
+      "INVALID_RGBA_LENGTH",
+      "RGBA data length must equal width * height * 4",
+    );
   }
+
+  if (
+    Array.isArray(image.data) &&
+    image.data.some(
+      (value) => !Number.isInteger(value) || value < 0 || value > 255,
+    )
+  ) {
+    throw new FixelartInputError(
+      "INVALID_RGBA_VALUE",
+      "RGBA array values must be integers from 0 to 255",
+    );
+  }
+
+  const scale = options.scale ?? 1;
+  if (!Number.isInteger(scale) || scale <= 0) {
+    throw new FixelartInputError(
+      "INVALID_SCALE",
+      "Scale must be a positive integer",
+    );
+  }
+
+  if (!options.grid || options.grid.mode !== "manual") {
+    throw new FixelartInputError(
+      "UNSUPPORTED_GRID_MODE",
+      "Automatic grid detection is not available",
+    );
+  }
+
+  const grid = resolveManualGrid(image, options.grid);
+  const width = (grid.columns.length - 1) * scale;
+  const height = (grid.rows.length - 1) * scale;
+
+  return {
+    image: {
+      width,
+      height,
+      data: new Uint8ClampedArray(width * height * 4),
+    },
+    grid,
+  };
 };

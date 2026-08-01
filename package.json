@@ -34,7 +34,7 @@
   "scripts": {
     "start": "yarn build && node dist/index.js",
     "build": "tsup",
-    "test": "yarn build && node --test tests/cli.test.js",
+    "test": "yarn build && node --test tests/*.test.js",
     "example-all-strategies": "ts-node ./tests/allStrategies.ts",
     "example-all-images": "ts-node ./tests/allImages.ts",
     "release:patch": "standard-version --release-as patch && yarn build && yarn publish",
