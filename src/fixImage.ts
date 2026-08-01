@@ -1,4 +1,5 @@
 import { FixelartInputError } from "./errors";
+import { detectAutoGrid } from "./grid/auto";
 import { resolveManualGrid } from "./grid/manual";
 import { Strategies } from "./reducers";
 import { renderGrid } from "./render";
@@ -80,14 +81,17 @@ export const fixImage = (
     );
   }
 
-  if (!options.grid || options.grid.mode !== "manual") {
+  let grid;
+  if (!options.grid || options.grid.mode === "auto") {
+    grid = detectAutoGrid(image, options.grid ?? { mode: "auto" });
+  } else if (options.grid.mode === "manual") {
+    grid = resolveManualGrid(image, options.grid);
+  } else {
     throw new FixelartInputError(
       "UNSUPPORTED_GRID_MODE",
-      "Automatic grid detection is not available",
+      "Grid mode must be auto or manual",
     );
   }
-
-  const grid = resolveManualGrid(image, options.grid);
 
   return {
     image: renderGrid(

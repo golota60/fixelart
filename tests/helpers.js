@@ -8,4 +8,24 @@ const makeImage = (width, height, pixelAt) => {
   return { width, height, data };
 };
 
-module.exports = { makeImage };
+const expandGrid = ({ columnWidths, rowHeights, logicalPixels, mutate }) => {
+  const columns = [0];
+  const rows = [0];
+  for (const width of columnWidths) columns.push(columns.at(-1) + width);
+  for (const height of rowHeights) rows.push(rows.at(-1) + height);
+
+  const image = makeImage(columns.at(-1), rows.at(-1), (x, y) => {
+    const column = columns.findIndex((boundary, index) =>
+      index > 0 && x < boundary
+    ) - 1;
+    const row = rows.findIndex((boundary, index) =>
+      index > 0 && y < boundary
+    ) - 1;
+    const original = logicalPixels[row][column];
+    return mutate ? mutate({ x, y, row, column, original }) : original;
+  });
+
+  return { ...image, columns, rows };
+};
+
+module.exports = { expandGrid, makeImage };
