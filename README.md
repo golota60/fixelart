@@ -5,8 +5,44 @@ A simple utility to fix AI-generated pixelart. Read about how it came to be(and 
 |                                Input                                 |                                 Fixelified outputs                       |
 | :------------------------------------------------------------------: | :------------------------------------------------------------------: |
 | <img src="https://github.com/golota60/fixelart/blob/master/tests/assets/test-face.png" width="400"> | <img src="https://github.com/golota60/fixelart/blob/master/assets/images-preview4.png" width="400"> |
-  
-### Installation
+
+Fixelart can be run directly as a CLI with `npx`, or installed and imported as a JavaScript/TypeScript library.
+
+## CLI usage
+
+Run without installing:
+
+```sh
+npx fixelart ./sprite.png \
+  --pixel-width 4 \
+  --pixel-height 4 \
+  --algo majority
+```
+
+By default this writes `sprite-fixed.png` beside the input image. Existing output files are overwritten.
+
+### CLI options
+
+- `<filename>`: PNG file to process.
+- `-w, --pixel-width <number>`: required positive integer block width.
+- `--pixel-height <number>`: required positive integer block height.
+- `-a, --algo <strategy>`: required processing algorithm.
+- `-o, --output <path>`: optional output path.
+- `-t, --tolerance <number>`: optional non-negative majority-color tolerance; defaults to `1`.
+- `--shrink`: output one real pixel per processed block.
+
+Algorithm names are case-insensitive. Supported values are `majority`, `average`, `harmonic`, `geometric`, `midrange`, `quadratic`, `cubic`, `alg05`, `alg10`, `alg20`, `alg30`, `alg40`, `alg50`, `alg60`, `alg70`, `alg80`, and `alg90`.
+
+Example with optional controls:
+
+```sh
+npx fixelart ./sprite.png -w 4 --pixel-height 4 -a alg50 \
+  --tolerance 2 \
+  --shrink \
+  --output ./sprite-small.png
+```
+
+## Library installation
 
 Using yarn
 
@@ -20,7 +56,7 @@ or npm
 npm install fixelart
 ```
 
-### Usage
+## Library usage
 
 The `fixImage` function accepts an object with the following structure
 
