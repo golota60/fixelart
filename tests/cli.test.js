@@ -107,3 +107,41 @@ test("supports explicit output, algXX, tolerance, and shrink", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const [name, args, message] of [
+  ["zero pixel width", ["input.png", "-w", "0", "--pixel-height", "2", "-a", "majority"], /pixel width must be a positive integer/i],
+  ["fractional pixel height", ["input.png", "-w", "2", "--pixel-height", "1.5", "-a", "majority"], /pixel height must be a positive integer/i],
+  ["negative tolerance", ["input.png", "-w", "2", "--pixel-height", "2", "-a", "majority", "-t", "-1"], /tolerance must be a non-negative number/i],
+  ["unknown algorithm", ["input.png", "-w", "2", "--pixel-height", "2", "-a", "unknown"], /unknown algorithm/i],
+]) {
+  test(`rejects ${name}`, () => {
+    const result = runCli(args);
+
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /\n\s+at\s/);
+  });
+}
+
+test("rejects a missing input without a stack trace", () => {
+  const missing = path.resolve("does-not-exist.png");
+  const result = runCli([missing, "-w", "2", "--pixel-height", "2", "-a", "majority"]);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /input file does not exist/i);
+  assert.doesNotMatch(result.stderr, /\n\s+at\s/);
+});
+
+test("rejects non-PNG input", () => {
+  const dir = makeTempDir();
+  try {
+    const input = path.join(dir, "sprite.jpg");
+    writeFileSync(input, "not a PNG");
+    const result = runCli([input, "-w", "2", "--pixel-height", "2", "-a", "majority"]);
+
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /input must be a PNG file/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -2,17 +2,17 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { Command } from "commander";
+import { Command, InvalidArgumentError } from "commander";
 import { PNG } from "pngjs";
 import packageJson from "../package.json";
 import { Strategies, StrategiesType, fixImage } from "./index";
 
 interface CliOptions {
-  pixelWidth: string;
-  pixelHeight: string;
-  algo: string;
+  pixelWidth: number;
+  pixelHeight: number;
+  algo: StrategiesType;
   output?: string;
-  tolerance?: string;
+  tolerance?: number;
   shrink: boolean;
 }
 
@@ -36,6 +36,30 @@ const strategyByName: Record<string, StrategiesType> = {
   alg90: Strategies.ALG90,
 };
 
+const parsePositiveInteger = (label: string) => (value: string): number => {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new InvalidArgumentError(`${label} must be a positive integer`);
+  }
+  return parsed;
+};
+
+const parseNonNegativeNumber = (value: string): number => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new InvalidArgumentError("tolerance must be a non-negative number");
+  }
+  return parsed;
+};
+
+const parseStrategy = (value: string): StrategiesType => {
+  const strategy = strategyByName[value.toLowerCase()];
+  if (strategy === undefined) {
+    throw new InvalidArgumentError(`unknown algorithm: ${value}`);
+  }
+  return strategy;
+};
+
 const program = new Command();
 
 program
@@ -43,26 +67,34 @@ program
   .description("Fix AI-generated pixel art or turn a PNG into pixel art")
   .version(packageJson.version)
   .argument("<filename>", "PNG file to process")
-  .requiredOption("-w, --pixel-width <number>", "output pixel block width")
-  .requiredOption("--pixel-height <number>", "output pixel block height")
-  .requiredOption("-a, --algo <strategy>", "processing algorithm")
+  .requiredOption("-w, --pixel-width <number>", "output pixel block width", parsePositiveInteger("pixel width"))
+  .requiredOption("--pixel-height <number>", "output pixel block height", parsePositiveInteger("pixel height"))
+  .requiredOption("-a, --algo <strategy>", "processing algorithm", parseStrategy)
   .option("-o, --output <path>", "output PNG path")
-  .option("-t, --tolerance <number>", "majority-color tolerance")
+  .option("-t, --tolerance <number>", "majority-color tolerance", parseNonNegativeNumber)
   .option("--shrink", "emit one real pixel per processed block", false)
   .action((filename: string, options: CliOptions) => {
     const inputPath = path.resolve(filename);
+    if (!fs.existsSync(inputPath)) {
+      throw new Error(`Input file does not exist: ${inputPath}`);
+    }
+    if (!fs.statSync(inputPath).isFile()) {
+      throw new Error(`Input path is not a file: ${inputPath}`);
+    }
+    if (path.extname(inputPath).toLowerCase() !== ".png") {
+      throw new Error(`Input must be a PNG file: ${inputPath}`);
+    }
+
     const parsedInput = path.parse(inputPath);
     const outputPath = options.output
       ? path.resolve(options.output)
       : path.join(parsedInput.dir, `${parsedInput.name}-fixed.png`);
-    const strategy = strategyByName[options.algo.toLowerCase()];
     const png = PNG.sync.read(fs.readFileSync(inputPath));
     const fixed = fixImage(png, {
-      outPixWidth: Number(options.pixelWidth),
-      outPixHeight: Number(options.pixelHeight),
-      strategy,
-      tolerance:
-        options.tolerance === undefined ? undefined : Number(options.tolerance),
+      outPixWidth: options.pixelWidth,
+      outPixHeight: options.pixelHeight,
+      strategy: options.algo,
+      tolerance: options.tolerance,
       shrinkOutput: options.shrink,
     });
 
@@ -70,4 +102,12 @@ program
     process.stdout.write(`Wrote ${outputPath}\n`);
   });
 
-program.parse();
+const main = async (): Promise<void> => {
+  await program.parseAsync(process.argv);
+};
+
+main().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  process.stderr.write(`Error: ${message}\n`);
+  process.exitCode = 1;
+});
