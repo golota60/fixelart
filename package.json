@@ -3,6 +3,9 @@
   "description": "Tool to fix AI-generated pixelart - or just turn your image into pixelart",
   "version": "0.0.9",
   "main": "dist/index.js",
+  "bin": {
+    "fixelart": "dist/cli.js"
+  },
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
   "files": [
@@ -31,16 +34,20 @@
   "scripts": {
     "start": "yarn build && node dist/index.js",
     "build": "tsup",
+    "test": "yarn build && node --test tests/cli.test.js",
     "example-all-strategies": "ts-node ./tests/allStrategies.ts",
     "example-all-images": "ts-node ./tests/allImages.ts",
     "release:patch": "yarn build && standard-version --release-as patch && yarn publish",
     "release:minor": "yarn build && standard-version --release-as minor && yarn publish",
     "release:major": "yarn build && standard-version --release-as major && yarn publish"
   },
+  "dependencies": {
+    "commander": "^11.1.0",
+    "pngjs": "^7.0.0"
+  },
   "devDependencies": {
     "@types/node": "^18.15.11",
     "@types/pngjs": "^6.0.1",
-    "pngjs": "^7.0.0",
     "standard-version": "^9.5.0",
     "ts-node": "^10.9.1",
     "tsup": "^6.7.0",
