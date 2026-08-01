@@ -132,6 +132,19 @@ test("rejects a missing input without a stack trace", () => {
   assert.doesNotMatch(result.stderr, /\n\s+at\s/);
 });
 
+test("rejects a directory input without a stack trace", () => {
+  const dir = makeTempDir();
+  try {
+    const result = runCli([dir, "-w", "2", "--pixel-height", "2", "-a", "majority"]);
+
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /input path is not a file/i);
+    assert.doesNotMatch(result.stderr, /\n\s+at\s/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("rejects non-PNG input", () => {
   const dir = makeTempDir();
   try {
