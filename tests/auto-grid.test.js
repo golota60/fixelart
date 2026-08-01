@@ -1,7 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { fixImage, Strategies } = require("../dist/index.js");
-const { expandGrid } = require("./helpers.js");
+const {
+  __estimatePeriodForTesting,
+  fixImage,
+  Strategies,
+} = require("../dist/index.js");
+const { expandGrid, makeImage } = require("./helpers.js");
 
 const colors = [
   [220, 20, 40, 255],
@@ -109,4 +113,128 @@ test("omitting grid selects automatic detection", () => {
   assert.equal(result.grid.mode, "auto");
   assert.deepEqual(result.grid.columns, [0, 4, 8, 12, 16, 20]);
   assert.deepEqual(result.grid.rows, [0, 4, 8, 12, 16, 20]);
+});
+
+test("expected width and height hints influence supported rankings without forcing an unsupported period", () => {
+  const channelValues = [0, 100, 85, 185, 170, 70];
+  const image = expandGrid({
+    columnWidths: [4, 4, 4, 4, 4, 4],
+    rowHeights: [4, 4, 4, 4, 4, 4],
+    logicalPixels: Array.from({ length: 6 }, (_, row) =>
+      Array.from({ length: 6 }, (_, column) => [
+        channelValues[column],
+        channelValues[row],
+        0,
+        255,
+      ])
+    ),
+  });
+
+  const withoutHints = detect(image).grid;
+  const supportedHints = detect(image, {
+    mode: "auto",
+    expectedBlockWidth: 8,
+    expectedBlockHeight: 8,
+  }).grid;
+  const unsupportedHints = detect(image, {
+    mode: "auto",
+    expectedBlockWidth: 11,
+    expectedBlockHeight: 11,
+  }).grid;
+
+  assert.deepEqual(
+    [withoutHints.estimatedBlockWidth, withoutHints.estimatedBlockHeight],
+    [4, 4],
+  );
+  assert.deepEqual(
+    [supportedHints.estimatedBlockWidth, supportedHints.estimatedBlockHeight],
+    [8, 8],
+  );
+  assert.deepEqual(supportedHints.columns, [0, 4, 12, 20, 24]);
+  assert.deepEqual(supportedHints.rows, [0, 4, 12, 20, 24]);
+  assert.deepEqual(
+    [unsupportedHints.estimatedBlockWidth, unsupportedHints.estimatedBlockHeight],
+    [8, 8],
+  );
+  assert.notEqual(unsupportedHints.estimatedBlockWidth, 11);
+  assert.notEqual(unsupportedHints.estimatedBlockHeight, 11);
+});
+
+test("flat auto input falls back to one source pixel per output cell", () => {
+  const image = makeImage(5, 3, () => [30, 60, 90, 255]);
+
+  const result = detect(image);
+
+  assert.deepEqual(result.grid, {
+    mode: "auto",
+    columns: [0, 1, 2, 3, 4, 5],
+    rows: [0, 1, 2, 3],
+    estimatedBlockWidth: 1,
+    estimatedBlockHeight: 1,
+  });
+  assert.deepEqual([result.image.width, result.image.height], [5, 3]);
+  assert.deepEqual([...result.image.data], [...image.data]);
+});
+
+const controlledAxisFeatures = (length, adjustments) => {
+  const transitions = new Float64Array(length).fill(1);
+  transitions[0] = 0;
+  for (const [coordinate, adjustment] of adjustments) {
+    transitions[coordinate] += adjustment;
+  }
+  return { length, transitions };
+};
+
+test("period ranking prefers higher evidence before boundary support", () => {
+  const features = controlledAxisFeatures(20, [
+    [1, 0.4375], [5, 0.4375],
+    [3, 0.25], [11, 0.25], [19, 0.25],
+    [7, -0.6875], [15, -0.6875], [2, -0.25],
+  ]);
+
+  assert.deepEqual(__estimatePeriodForTesting(features), {
+    period: 4,
+    phase: 1,
+  });
+});
+
+test("period ranking prefers more supported boundaries when evidence ties", () => {
+  const features = controlledAxisFeatures(20, [
+    [1, 0.375], [5, 0.375],
+    [3, 0.25], [11, 0.25], [19, 0.25],
+    [7, -0.625], [15, -0.625], [2, -0.25],
+  ]);
+
+  assert.deepEqual(__estimatePeriodForTesting(features), {
+    period: 8,
+    phase: 3,
+  });
+});
+
+test("period ranking prefers the smaller period when evidence and support tie", () => {
+  const features = controlledAxisFeatures(20, [
+    [1, 1], [9, 1], [17, 1],
+    [2, -0.25], [3, -0.25], [4, -0.25], [6, -0.25],
+    [7, -0.25], [8, -0.25], [10, -0.25], [11, -0.25],
+    [12, -0.25], [14, -0.25], [15, -0.25], [16, -0.25],
+  ]);
+
+  assert.deepEqual(__estimatePeriodForTesting(features), {
+    period: 4,
+    phase: 1,
+  });
+});
+
+test("period ranking prefers the smaller phase when all other ranks tie", () => {
+  const features = controlledAxisFeatures(16, [
+    [1, 0.25], [6, 0.25], [11, 0.25],
+    [2, 0.25], [7, 0.25], [12, 0.25],
+    [3, -0.25], [4, -0.25], [5, -0.25],
+    [8, -0.25], [9, -0.25], [10, -0.25],
+  ]);
+
+  assert.deepEqual(__estimatePeriodForTesting(features), {
+    period: 5,
+    phase: 1,
+  });
 });
