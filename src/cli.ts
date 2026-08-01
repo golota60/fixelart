@@ -5,15 +5,30 @@ import path from "node:path";
 import { Command, InvalidArgumentError } from "commander";
 import { PNG } from "pngjs";
 import packageJson from "../package.json";
-import { Strategies, StrategiesType, fixImage } from "./index";
+import {
+  GridOptions,
+  Strategies,
+  StrategiesType,
+  fixImage,
+} from "./index";
+
+type GridMode = "auto" | "manual";
 
 interface CliOptions {
-  pixelWidth: number;
-  pixelHeight: number;
   algo: StrategiesType;
+  grid?: GridMode;
+  expectedWidth?: number;
+  expectedHeight?: number;
+  blockWidth?: number;
+  blockHeight?: number;
+  offsetX?: number;
+  offsetY?: number;
+  columns?: number[];
+  rows?: number[];
+  gridOptions?: GridOptions;
   output?: string;
   tolerance?: number;
-  shrink: boolean;
+  scale: number;
 }
 
 const strategyByName: Record<string, StrategiesType> = {
@@ -44,6 +59,50 @@ const parsePositiveInteger = (label: string) => (value: string): number => {
   return parsed;
 };
 
+const parseInteger = (label: string) => (value: string): number => {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed)) {
+    throw new InvalidArgumentError(`${label} must be an integer`);
+  }
+  return parsed;
+};
+
+const parseBoundaryList = (label: string) => (value: string): number[] => {
+  const entries = value.split(",");
+  const parsed = entries.map(Number);
+  if (
+    parsed.length < 2 ||
+    entries.some((entry) => entry.trim() === "") ||
+    parsed.some((coordinate) => !Number.isInteger(coordinate))
+  ) {
+    throw new InvalidArgumentError(
+      `${label} must be a comma-separated list of integers`,
+    );
+  }
+  return parsed;
+};
+
+const parseGridMode = (value: string): GridMode => {
+  const normalized = value.toLowerCase();
+  if (normalized !== "auto" && normalized !== "manual") {
+    throw new InvalidArgumentError("grid must be auto or manual");
+  }
+  return normalized;
+};
+
+const parseGridOptions = (value: string): GridOptions => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new InvalidArgumentError("grid options must be valid JSON");
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new InvalidArgumentError("grid options must be a JSON object");
+  }
+  return parsed as GridOptions;
+};
+
 const parseNonNegativeNumber = (value: string): number => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < 0) {
@@ -60,6 +119,141 @@ const parseStrategy = (value: string): StrategiesType => {
   return strategy;
 };
 
+const hasValue = (value: unknown): boolean => value !== undefined;
+
+interface JsonGridFields {
+  mode?: unknown;
+  expectedBlockWidth?: unknown;
+  expectedBlockHeight?: unknown;
+  blockWidth?: unknown;
+  blockHeight?: unknown;
+  offsetX?: unknown;
+  offsetY?: unknown;
+  columns?: unknown;
+  rows?: unknown;
+}
+
+const validateJsonGridOptions = (options: GridOptions): GridOptions => {
+  const fields = options as GridOptions & JsonGridFields;
+  const hasAutoHints = hasValue(fields.expectedBlockWidth) ||
+    hasValue(fields.expectedBlockHeight);
+  const hasRegularDimensions = hasValue(fields.blockWidth) ||
+    hasValue(fields.blockHeight);
+  const hasExactBoundaries = hasValue(fields.columns) || hasValue(fields.rows);
+  const hasOffsets = hasValue(fields.offsetX) || hasValue(fields.offsetY);
+  const hasManualOptions = hasRegularDimensions || hasExactBoundaries ||
+    hasOffsets;
+
+  if (fields.mode === "auto" && hasManualOptions) {
+    throw new Error("Manual grid options cannot be used with auto mode");
+  }
+  if (fields.mode === "manual" && hasAutoHints) {
+    throw new Error("Automatic grid hints cannot be used with manual mode");
+  }
+  if (fields.mode === "manual" && hasRegularDimensions && hasExactBoundaries) {
+    throw new Error("Regular dimensions and exact boundaries cannot be combined");
+  }
+  if (fields.mode === "manual" && hasRegularDimensions &&
+    (!hasValue(fields.blockWidth) || !hasValue(fields.blockHeight))) {
+    throw new Error("Block width and block height must be provided together");
+  }
+  if (fields.mode === "manual" && hasExactBoundaries &&
+    (!hasValue(fields.columns) || !hasValue(fields.rows))) {
+    throw new Error("Columns and rows must be provided together");
+  }
+  if (fields.mode === "manual" && hasOffsets && !hasRegularDimensions) {
+    throw new Error("Offsets require regular block dimensions");
+  }
+  if (fields.mode === "manual" && !hasRegularDimensions &&
+    !hasExactBoundaries) {
+    throw new Error("Manual mode requires block dimensions or exact boundaries");
+  }
+  return options;
+};
+
+const buildGridOptions = (options: CliOptions): GridOptions => {
+  const hasGridFlags = [
+    options.grid,
+    options.expectedWidth,
+    options.expectedHeight,
+    options.blockWidth,
+    options.blockHeight,
+    options.offsetX,
+    options.offsetY,
+    options.columns,
+    options.rows,
+  ].some(hasValue);
+
+  if (options.gridOptions !== undefined) {
+    if (hasGridFlags) {
+      throw new Error(
+        "Grid options JSON cannot be combined with other grid options",
+      );
+    }
+    return validateJsonGridOptions(options.gridOptions);
+  }
+
+  const mode = options.grid ?? "auto";
+  const hasAutoHints = hasValue(options.expectedWidth) ||
+    hasValue(options.expectedHeight);
+  const hasRegularDimensions = hasValue(options.blockWidth) ||
+    hasValue(options.blockHeight);
+  const hasExactBoundaries = hasValue(options.columns) || hasValue(options.rows);
+  const hasOffsets = hasValue(options.offsetX) || hasValue(options.offsetY);
+  const hasManualOptions = hasRegularDimensions || hasExactBoundaries ||
+    hasOffsets;
+
+  if (mode === "auto") {
+    if (hasManualOptions) {
+      throw new Error("Manual grid options cannot be used with auto mode");
+    }
+    return {
+      mode: "auto",
+      ...(options.expectedWidth === undefined
+        ? {}
+        : { expectedBlockWidth: options.expectedWidth }),
+      ...(options.expectedHeight === undefined
+        ? {}
+        : { expectedBlockHeight: options.expectedHeight }),
+    };
+  }
+
+  if (hasAutoHints) {
+    throw new Error("Automatic grid hints cannot be used with manual mode");
+  }
+  if (hasRegularDimensions && hasExactBoundaries) {
+    throw new Error("Regular dimensions and exact boundaries cannot be combined");
+  }
+  if (hasRegularDimensions &&
+    (options.blockWidth === undefined || options.blockHeight === undefined)) {
+    throw new Error("Block width and block height must be provided together");
+  }
+  if (hasExactBoundaries &&
+    (options.columns === undefined || options.rows === undefined)) {
+    throw new Error("Columns and rows must be provided together");
+  }
+  if (hasOffsets && !hasRegularDimensions) {
+    throw new Error("Offsets require regular block dimensions");
+  }
+  if (options.blockWidth !== undefined && options.blockHeight !== undefined) {
+    return {
+      mode: "manual",
+      blockWidth: options.blockWidth,
+      blockHeight: options.blockHeight,
+      ...(options.offsetX === undefined ? {} : { offsetX: options.offsetX }),
+      ...(options.offsetY === undefined ? {} : { offsetY: options.offsetY }),
+    };
+  }
+  if (options.columns !== undefined && options.rows !== undefined) {
+    return {
+      mode: "manual",
+      columns: options.columns,
+      rows: options.rows,
+    };
+  }
+  throw new Error("Manual mode requires block dimensions or exact boundaries");
+};
+
 const program = new Command();
 
 program
@@ -67,12 +261,20 @@ program
   .description("Fix AI-generated pixel art or turn a PNG into pixel art")
   .version(packageJson.version)
   .argument("<filename>", "PNG file to process")
-  .requiredOption("-pw, --pixel-width <number>", "output pixel block width", parsePositiveInteger("pixel width"))
-  .requiredOption("-ph, --pixel-height <number>", "output pixel block height", parsePositiveInteger("pixel height"))
   .requiredOption("-a, --algo <strategy>", "processing algorithm", parseStrategy)
+  .option("-g, --grid <mode>", "grid mode (default: auto)", parseGridMode)
+  .option("--expected-width <number>", "expected automatic block width", parsePositiveInteger("expected width"))
+  .option("--expected-height <number>", "expected automatic block height", parsePositiveInteger("expected height"))
+  .option("--block-width <number>", "manual block width", parsePositiveInteger("block width"))
+  .option("--block-height <number>", "manual block height", parsePositiveInteger("block height"))
+  .option("--offset-x <number>", "manual horizontal grid offset", parseInteger("offset x"))
+  .option("--offset-y <number>", "manual vertical grid offset", parseInteger("offset y"))
+  .option("--columns <boundaries>", "comma-separated exact column boundaries", parseBoundaryList("columns"))
+  .option("--rows <boundaries>", "comma-separated exact row boundaries", parseBoundaryList("rows"))
+  .option("--grid-options <json>", "complete GridOptions JSON", parseGridOptions)
   .option("-o, --output <path>", "output PNG path")
   .option("-t, --tolerance <number>", "majority-color tolerance", parseNonNegativeNumber)
-  .option("--shrink", "emit one real pixel per processed block", false)
+  .option("--scale <number>", "integer output scale", parsePositiveInteger("scale"), 1)
   .action((filename: string, options: CliOptions) => {
     const inputPath = path.resolve(filename);
     if (!fs.existsSync(inputPath)) {
@@ -85,24 +287,17 @@ program
       throw new Error(`Input must be a PNG file: ${inputPath}`);
     }
 
+    const grid = buildGridOptions(options);
     const parsedInput = path.parse(inputPath);
     const outputPath = options.output
       ? path.resolve(options.output)
       : path.join(parsedInput.dir, `${parsedInput.name}-fixed.png`);
     const png = PNG.sync.read(fs.readFileSync(inputPath));
     const result = fixImage(png, {
-      grid: {
-        mode: "manual",
-        blockWidth: options.pixelWidth,
-        blockHeight: options.pixelHeight,
-      },
+      grid,
       strategy: options.algo,
       tolerance: options.tolerance,
-      scale: options.shrink
-        ? 1
-        : options.pixelWidth === options.pixelHeight
-          ? options.pixelWidth
-          : undefined,
+      scale: options.scale,
     });
 
     fs.writeFileSync(outputPath, PNG.sync.write(result.image as unknown as PNG));
