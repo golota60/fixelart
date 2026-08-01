@@ -45,9 +45,16 @@ test("built CLI has a Node shebang and exposes help", () => {
   assert.equal(result.status, 0);
   assert.match(readFileSync(cliPath, "utf8"), /^#!\/usr\/bin\/env node/);
   assert.match(result.stdout, /Usage: fixelart/);
-  assert.match(result.stdout, /--pixel-width/);
-  assert.match(result.stdout, /--pixel-height/);
+  assert.match(result.stdout, /-pw, --pixel-width/);
+  assert.match(result.stdout, /-ph, --pixel-height/);
   assert.match(result.stdout, /--algo/);
+});
+
+test("rejects the replaced -w shortcut", () => {
+  const result = runCli(["input.png", "-w", "2", "-ph", "2", "-a", "majority"]);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /required option '-pw, --pixel-width <number>' not specified/i);
 });
 
 test("CLI reports the package version", () => {
@@ -75,8 +82,8 @@ test("processes a PNG and uses the default output name", () => {
 
     const result = runCli([
       input,
-      "--pixel-width", "2",
-      "--pixel-height", "2",
+      "-pw", "2",
+      "-ph", "2",
       "--algo", "MAJORITY",
     ]);
 
@@ -100,8 +107,8 @@ test("supports explicit output, algXX, tolerance, and shrink", () => {
 
     const result = runCli([
       input,
-      "--pixel-width", "2",
-      "--pixel-height", "2",
+      "-pw", "2",
+      "-ph", "2",
       "--algo", "alg50",
       "--tolerance", "2",
       "--shrink",
@@ -118,10 +125,10 @@ test("supports explicit output, algXX, tolerance, and shrink", () => {
 });
 
 for (const [name, args, message] of [
-  ["zero pixel width", ["input.png", "-w", "0", "--pixel-height", "2", "-a", "majority"], /pixel width must be a positive integer/i],
-  ["fractional pixel height", ["input.png", "-w", "2", "--pixel-height", "1.5", "-a", "majority"], /pixel height must be a positive integer/i],
-  ["negative tolerance", ["input.png", "-w", "2", "--pixel-height", "2", "-a", "majority", "-t", "-1"], /tolerance must be a non-negative number/i],
-  ["unknown algorithm", ["input.png", "-w", "2", "--pixel-height", "2", "-a", "unknown"], /unknown algorithm/i],
+  ["zero pixel width", ["input.png", "-pw", "0", "-ph", "2", "-a", "majority"], /pixel width must be a positive integer/i],
+  ["fractional pixel height", ["input.png", "-pw", "2", "-ph", "1.5", "-a", "majority"], /pixel height must be a positive integer/i],
+  ["negative tolerance", ["input.png", "-pw", "2", "-ph", "2", "-a", "majority", "-t", "-1"], /tolerance must be a non-negative number/i],
+  ["unknown algorithm", ["input.png", "-pw", "2", "-ph", "2", "-a", "unknown"], /unknown algorithm/i],
 ]) {
   test(`rejects ${name}`, () => {
     const result = runCli(args);
@@ -134,7 +141,7 @@ for (const [name, args, message] of [
 
 test("rejects a missing input without a stack trace", () => {
   const missing = path.resolve("does-not-exist.png");
-  const result = runCli([missing, "-w", "2", "--pixel-height", "2", "-a", "majority"]);
+  const result = runCli([missing, "-pw", "2", "-ph", "2", "-a", "majority"]);
 
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /input file does not exist/i);
@@ -144,7 +151,7 @@ test("rejects a missing input without a stack trace", () => {
 test("rejects a directory input without a stack trace", () => {
   const dir = makeTempDir();
   try {
-    const result = runCli([dir, "-w", "2", "--pixel-height", "2", "-a", "majority"]);
+    const result = runCli([dir, "-pw", "2", "-ph", "2", "-a", "majority"]);
 
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /input path is not a file/i);
@@ -159,7 +166,7 @@ test("rejects non-PNG input", () => {
   try {
     const input = path.join(dir, "sprite.jpg");
     writeFileSync(input, "not a PNG");
-    const result = runCli([input, "-w", "2", "--pixel-height", "2", "-a", "majority"]);
+    const result = runCli([input, "-pw", "2", "-ph", "2", "-a", "majority"]);
 
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /input must be a PNG file/i);

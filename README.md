@@ -14,8 +14,8 @@ Run without installing:
 
 ```sh
 npx fixelart ./sprite.png \
-  --pixel-width 4 \
-  --pixel-height 4 \
+  -pw 4 \
+  -ph 4 \
   --algo majority
 ```
 
@@ -24,8 +24,8 @@ By default this writes `sprite-fixed.png` beside the input image. Existing outpu
 ### CLI options
 
 - `<filename>`: PNG file to process.
-- `-w, --pixel-width <number>`: required positive integer block width.
-- `--pixel-height <number>`: required positive integer block height.
+- `-pw, --pixel-width <number>`: required positive integer block width.
+- `-ph, --pixel-height <number>`: required positive integer block height.
 - `-a, --algo <strategy>`: required processing algorithm.
 - `-o, --output <path>`: optional output path.
 - `-t, --tolerance <number>`: optional non-negative majority-color tolerance; defaults to `1`.
@@ -36,7 +36,7 @@ Algorithm names are case-insensitive. Supported values are `majority`, `average`
 Example with optional controls:
 
 ```sh
-npx fixelart ./sprite.png -w 4 --pixel-height 4 -a alg50 \
+npx fixelart ./sprite.png -pw 4 -ph 4 -a alg50 \
   --tolerance 2 \
   --shrink \
   --output ./sprite-small.png
