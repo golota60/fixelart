@@ -77,6 +77,27 @@ test("auto mode optimizes moderately uneven row and column boundaries", () => {
   assert.deepEqual([...result.image.data], logicalPixels.flat(2));
 });
 
+test("nonpositive expected dimensions do not disable fundamental refinement", () => {
+  const fixture = expandGrid({
+    columnWidths: [4, 5, 3, 4],
+    rowHeights: [3, 4, 3],
+    logicalPixels: logicalFixture(4, 3),
+  });
+
+  for (const expectedDimension of [0, -4]) {
+    const result = detect(fixture, {
+      mode: "auto",
+      expectedBlockWidth: expectedDimension,
+      expectedBlockHeight: expectedDimension,
+    });
+
+    assert.equal(result.grid.estimatedBlockWidth, 4);
+    assert.equal(result.grid.estimatedBlockHeight, 4);
+    assert.deepEqual(result.grid.columns, [0, 4, 9, 12, 16]);
+    assert.deepEqual(result.grid.rows, [0, 3, 7, 10]);
+  }
+});
+
 test("auto mode recovers uneven boundaries through deterministic noise and blur", () => {
   const logicalPixels = logicalFixture(5, 4);
   const fixture = expandGrid({

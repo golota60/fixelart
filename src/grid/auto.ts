@@ -9,7 +9,7 @@ const refineFundamentalPeriod = (
   expectedPeriod?: number,
 ): PeriodEstimate => {
   if (
-    Number.isFinite(expectedPeriod) ||
+    (Number.isFinite(expectedPeriod) && (expectedPeriod as number) > 0) ||
     estimate.period < 4 ||
     estimate.period % 2 !== 0
   ) {
