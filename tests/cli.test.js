@@ -57,6 +57,15 @@ test("CLI reports the package version", () => {
   assert.equal(result.stdout.trim(), packageJson.version);
 });
 
+for (const release of ["patch", "minor", "major"]) {
+  test(`release:${release} bumps the version before building and publishing`, () => {
+    assert.equal(
+      packageJson.scripts[`release:${release}`],
+      `standard-version --release-as ${release} && yarn build && yarn publish`,
+    );
+  });
+}
+
 test("processes a PNG and uses the default output name", () => {
   const dir = makeTempDir();
   try {

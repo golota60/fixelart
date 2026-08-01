@@ -37,9 +37,9 @@
     "test": "yarn build && node --test tests/cli.test.js",
     "example-all-strategies": "ts-node ./tests/allStrategies.ts",
     "example-all-images": "ts-node ./tests/allImages.ts",
-    "release:patch": "yarn build && standard-version --release-as patch && yarn publish",
-    "release:minor": "yarn build && standard-version --release-as minor && yarn publish",
-    "release:major": "yarn build && standard-version --release-as major && yarn publish"
+    "release:patch": "standard-version --release-as patch && yarn build && yarn publish",
+    "release:minor": "standard-version --release-as minor && yarn build && yarn publish",
+    "release:major": "standard-version --release-as major && yarn build && yarn publish"
   },
   "dependencies": {
     "commander": "^11.1.0",
