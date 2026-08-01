@@ -3,14 +3,17 @@ import { detectAutoGrid } from "./grid/auto";
 import { resolveManualGrid } from "./grid/manual";
 import { Strategies } from "./reducers";
 import { renderGrid } from "./render";
-import { FixOptions, FixResult, ImageDataLike } from "./types";
+import {
+  FixOptions,
+  FixResult,
+  GridMetadata,
+  GridOptions,
+  ImageDataLike,
+} from "./types";
 
 const validStrategies = new Set<unknown>(Object.values(Strategies));
 
-export const fixImage = (
-  image: ImageDataLike,
-  options: FixOptions,
-): FixResult => {
+const validateImage = (image: ImageDataLike): void => {
   if (
     !Number.isInteger(image.width) ||
     image.width <= 0 ||
@@ -57,7 +60,9 @@ export const fixImage = (
       }
     }
   }
+};
 
+const validateOptions = (options: FixOptions): void => {
   if (!validStrategies.has(options.strategy)) {
     throw new FixelartInputError(
       "INVALID_STRATEGY",
@@ -80,26 +85,38 @@ export const fixImage = (
       "Scale must be a positive integer",
     );
   }
+};
 
-  let grid;
-  if (!options.grid || options.grid.mode === "auto") {
-    grid = detectAutoGrid(image, options.grid ?? { mode: "auto" });
-  } else if (options.grid.mode === "manual") {
-    grid = resolveManualGrid(image, options.grid);
-  } else {
-    throw new FixelartInputError(
-      "UNSUPPORTED_GRID_MODE",
-      "Grid mode must be auto or manual",
-    );
+const resolveGrid = (
+  image: ImageDataLike,
+  options: GridOptions,
+): GridMetadata => {
+  if (options.mode === "auto") {
+    return detectAutoGrid(image, options);
   }
+  if (options.mode === "manual") {
+    return resolveManualGrid(image, options);
+  }
+  throw new FixelartInputError(
+    "UNSUPPORTED_GRID_MODE",
+    "Grid mode must be auto or manual",
+  );
+};
 
+export const fixImage = (
+  image: ImageDataLike,
+  options: FixOptions,
+): FixResult => {
+  validateImage(image);
+  validateOptions(options);
+  const grid = resolveGrid(image, options.grid ?? { mode: "auto" });
   return {
     image: renderGrid(
       image,
       grid,
       options.strategy,
-      tolerance,
-      scale,
+      options.tolerance ?? 1,
+      options.scale ?? 1,
     ),
     grid,
   };

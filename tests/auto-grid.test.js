@@ -1,8 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { PNG } = require("pngjs");
 const {
   __estimatePeriodForTesting,
   fixImage,
+  FixelartInputError,
   Strategies,
 } = require("../dist/index.js");
 const { blendPixels, expandGrid, makeImage } = require("./helpers.js");
@@ -77,24 +81,21 @@ test("auto mode optimizes moderately uneven row and column boundaries", () => {
   assert.deepEqual([...result.image.data], logicalPixels.flat(2));
 });
 
-test("nonpositive expected dimensions do not disable fundamental refinement", () => {
-  const fixture = expandGrid({
-    columnWidths: [4, 5, 3, 4],
-    rowHeights: [3, 4, 3],
-    logicalPixels: logicalFixture(4, 3),
+test("auto mode rejects structurally invalid expected block dimensions", () => {
+  const image = expandGrid({
+    columnWidths: [4, 4, 4],
+    rowHeights: [3, 3, 3],
+    logicalPixels: logicalFixture(3, 3),
   });
 
-  for (const expectedDimension of [0, -4]) {
-    const result = detect(fixture, {
-      mode: "auto",
-      expectedBlockWidth: expectedDimension,
-      expectedBlockHeight: expectedDimension,
-    });
-
-    assert.equal(result.grid.estimatedBlockWidth, 4);
-    assert.equal(result.grid.estimatedBlockHeight, 4);
-    assert.deepEqual(result.grid.columns, [0, 4, 9, 12, 16]);
-    assert.deepEqual(result.grid.rows, [0, 3, 7, 10]);
+  for (const value of [0, -4, 1.5, Infinity, NaN]) {
+    for (const property of ["expectedBlockWidth", "expectedBlockHeight"]) {
+      assert.throws(
+        () => detect(image, { mode: "auto", [property]: value }),
+        (error) => error instanceof FixelartInputError &&
+          error.code === "INVALID_EXPECTED_BLOCK_DIMENSION",
+      );
+    }
   }
 });
 
@@ -172,18 +173,40 @@ test("hidden RGB values under alpha zero do not change auto metadata", () => {
   assert.equal(detect(hiddenRgbChanged).grid.estimatedBlockHeight, 4);
 });
 
-test("omitting grid selects automatic detection", () => {
+test("omitting grid is byte-equivalent to explicit auto mode", () => {
   const image = expandGrid({
     columnWidths: [4, 4, 4, 4, 4],
     rowHeights: [4, 4, 4, 4, 4],
     logicalPixels: logicalFixture(5, 5),
   });
 
-  const result = fixImage(image, { strategy: Strategies.MAJORITY });
+  const implicit = fixImage(image, { strategy: Strategies.MAJORITY });
+  const explicit = fixImage(image, {
+    grid: { mode: "auto" },
+    strategy: Strategies.MAJORITY,
+  });
 
-  assert.equal(result.grid.mode, "auto");
-  assert.deepEqual(result.grid.columns, [0, 4, 8, 12, 16, 20]);
-  assert.deepEqual(result.grid.rows, [0, 4, 8, 12, 16, 20]);
+  assert.equal(implicit.grid.mode, "auto");
+  assert.deepEqual(implicit.grid.columns, [0, 4, 8, 12, 16, 20]);
+  assert.deepEqual(implicit.grid.rows, [0, 4, 8, 12, 16, 20]);
+  assert.deepEqual([...implicit.image.data], [...explicit.image.data]);
+});
+
+test("auto output dimensions derive from detected cells and scale", () => {
+  const image = expandGrid({
+    columnWidths: [4, 5, 3, 4],
+    rowHeights: [3, 4, 3],
+    logicalPixels: logicalFixture(4, 3),
+  });
+
+  const result = fixImage(image, {
+    grid: { mode: "auto" },
+    strategy: Strategies.MAJORITY,
+    scale: 3,
+  });
+
+  assert.equal(result.image.width, (result.grid.columns.length - 1) * 3);
+  assert.equal(result.image.height, (result.grid.rows.length - 1) * 3);
 });
 
 test("expected width and height hints influence supported rankings without forcing an unsupported period", () => {
@@ -229,6 +252,32 @@ test("expected width and height hints influence supported rankings without forci
   );
   assert.notEqual(unsupportedHints.estimatedBlockWidth, 11);
   assert.notEqual(unsupportedHints.estimatedBlockHeight, 11);
+});
+
+test("repository-owned AI fixture has stable automatic reconstruction", () => {
+  const source = PNG.sync.read(fs.readFileSync(
+    path.join(__dirname, "assets", "rectangle-robot.png"),
+  ));
+
+  const result = fixImage(source, { strategy: Strategies.MAJORITY });
+
+  assert.deepEqual([result.image.width, result.image.height], [17, 27]);
+  assert.deepEqual(result.grid.columns, [
+    0, 30, 74, 94, 127, 161, 196, 227, 260,
+    293, 325, 356, 393, 427, 460, 493, 525, 558,
+  ]);
+  assert.deepEqual(result.grid.rows, [
+    0, 21, 55, 76, 135, 171, 191, 225, 246, 284, 320, 358, 395, 429,
+    463, 484, 518, 557, 594, 633, 669, 709, 746, 761, 797, 837, 871, 881,
+  ]);
+  const pixelAt = (x, y) => {
+    const index = (y * result.image.width + x) * 4;
+    return [...result.image.data.slice(index, index + 4)];
+  };
+  assert.deepEqual(pixelAt(0, 0), [113, 178, 135, 255]);
+  assert.deepEqual(pixelAt(4, 8), [27, 22, 24, 255]);
+  assert.deepEqual(pixelAt(8, 13), [232, 233, 127, 255]);
+  assert.deepEqual(pixelAt(16, 26), [113, 178, 135, 255]);
 });
 
 test("flat auto input falls back to one source pixel per output cell", () => {

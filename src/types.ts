@@ -1,9 +1,9 @@
 import type { StrategiesType } from "./reducers";
 
 export interface ImageDataLike {
-  width: number;
-  height: number;
-  data: Buffer | Uint8Array | Uint8ClampedArray | number[];
+  readonly width: number;
+  readonly height: number;
+  readonly data: Buffer | Uint8Array | Uint8ClampedArray | readonly number[];
 }
 
 export interface AutoGridOptions {
@@ -22,8 +22,8 @@ export interface RegularManualGridOptions {
 
 export interface BoundaryManualGridOptions {
   mode: "manual";
-  columns: number[];
-  rows: number[];
+  readonly columns: readonly number[];
+  readonly rows: readonly number[];
 }
 
 export type GridOptions =

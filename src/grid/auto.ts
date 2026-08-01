@@ -1,3 +1,4 @@
+import { FixelartInputError } from "../errors";
 import { AutoGridOptions, GridMetadata, ImageDataLike } from "../types";
 import { AxisFeatures, buildAxisFeatures } from "./features";
 import { optimizeBoundaries } from "./optimize";
@@ -67,6 +68,21 @@ export const detectAutoGrid = (
   image: ImageDataLike,
   options: AutoGridOptions,
 ): GridMetadata => {
+  for (const dimension of [
+    options.expectedBlockWidth,
+    options.expectedBlockHeight,
+  ]) {
+    if (
+      dimension !== undefined &&
+      (!Number.isInteger(dimension) || dimension <= 0)
+    ) {
+      throw new FixelartInputError(
+        "INVALID_EXPECTED_BLOCK_DIMENSION",
+        "Expected block width and height must be positive integers",
+      );
+    }
+  }
+
   const horizontalFeatures = buildAxisFeatures(image, "x");
   const verticalFeatures = buildAxisFeatures(image, "y");
   const horizontal = refineFundamentalPeriod(

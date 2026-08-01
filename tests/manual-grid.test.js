@@ -3,6 +3,53 @@ const assert = require("node:assert/strict");
 const { fixImage, Strategies, FixelartInputError } = require("../dist/index.js");
 const { makeImage } = require("./helpers.js");
 
+const containerFactories = [
+  ["number[]", (values) => [...values]],
+  ["Uint8Array", (values) => Uint8Array.from(values)],
+  ["Uint8ClampedArray", (values) => Uint8ClampedArray.from(values)],
+  ["Buffer", (values) => Buffer.from(values)],
+];
+
+test("supported RGBA containers produce equivalent output", () => {
+  const values = [
+    10, 20, 30, 255, 11, 21, 31, 255,
+    200, 210, 220, 255, 201, 211, 221, 255,
+  ];
+  const outputs = containerFactories.map(([, create]) => fixImage({
+    width: 4,
+    height: 1,
+    data: create(values),
+  }, {
+    grid: { mode: "manual", columns: [0, 2, 4], rows: [0, 1] },
+    strategy: Strategies.AVERAGE,
+  }));
+
+  for (const result of outputs) {
+    assert.deepEqual([result.image.width, result.image.height], [2, 1]);
+    assert.deepEqual([...result.image.data], [
+      11, 21, 31, 255,
+      201, 211, 221, 255,
+    ]);
+  }
+});
+
+test("fixImage leaves every supported source container unchanged", () => {
+  const values = [
+    10, 20, 30, 255, 11, 21, 31, 255,
+    200, 210, 220, 255, 201, 211, 221, 255,
+  ];
+
+  for (const [name, create] of containerFactories) {
+    const data = create(values);
+    const before = [...data];
+    fixImage({ width: 4, height: 1, data }, {
+      grid: { mode: "manual", columns: [0, 2, 4], rows: [0, 1] },
+      strategy: Strategies.MAJORITY,
+    });
+    assert.deepEqual([...data], before, name);
+  }
+});
+
 test("manual exact boundaries produce one output pixel per cell", () => {
   const image = makeImage(4, 2, (x) => x < 2 ? [10, 20, 30, 255] : [200, 210, 220, 255]);
   const result = fixImage(image, {
@@ -38,6 +85,41 @@ test("manual regular grids normalize equivalent lattice offsets", () => {
   });
   assert.deepEqual(result.grid.columns, [0, 1, 4, 7]);
   assert.deepEqual(result.grid.rows, [0, 1, 3, 5]);
+});
+
+test("exact manual replay of auto metadata is byte-identical", () => {
+  const image = makeImage(12, 8, (x, y) => [
+    Math.floor(x / 4) * 80,
+    Math.floor(y / 4) * 100,
+    (Math.floor(x / 4) + Math.floor(y / 4)) * 30,
+    255,
+  ]);
+  const options = {
+    strategy: Strategies.AVERAGE,
+    tolerance: 0,
+    scale: 2,
+  };
+  const automatic = fixImage(image, {
+    ...options,
+    grid: { mode: "auto", expectedBlockWidth: 4, expectedBlockHeight: 4 },
+  });
+  const replay = fixImage(image, {
+    ...options,
+    grid: {
+      mode: "manual",
+      columns: automatic.grid.columns,
+      rows: automatic.grid.rows,
+    },
+  });
+
+  assert.deepEqual([...replay.image.data], [...automatic.image.data]);
+  assert.deepEqual(
+    [replay.image.width, replay.image.height],
+    [
+      (automatic.grid.columns.length - 1) * options.scale,
+      (automatic.grid.rows.length - 1) * options.scale,
+    ],
+  );
 });
 
 test("manual exact boundaries report median cell dimensions", () => {
