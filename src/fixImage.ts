@@ -1,7 +1,10 @@
 import { FixelartInputError } from "./errors";
 import { resolveManualGrid } from "./grid/manual";
+import { Strategies } from "./reducers";
 import { renderGrid } from "./render";
 import { FixOptions, FixResult, ImageDataLike } from "./types";
+
+const validStrategies = new Set<unknown>(Object.values(Strategies));
 
 export const fixImage = (
   image: ImageDataLike,
@@ -54,6 +57,21 @@ export const fixImage = (
     }
   }
 
+  if (!validStrategies.has(options.strategy)) {
+    throw new FixelartInputError(
+      "INVALID_STRATEGY",
+      "Strategy must be one of the exported Strategies values",
+    );
+  }
+
+  const tolerance = options.tolerance ?? 1;
+  if (!Number.isFinite(tolerance) || tolerance < 0) {
+    throw new FixelartInputError(
+      "INVALID_TOLERANCE",
+      "Tolerance must be a finite non-negative number",
+    );
+  }
+
   const scale = options.scale ?? 1;
   if (!Number.isInteger(scale) || scale <= 0) {
     throw new FixelartInputError(
@@ -76,7 +94,7 @@ export const fixImage = (
       image,
       grid,
       options.strategy,
-      options.tolerance ?? 1,
+      tolerance,
       scale,
     ),
     grid,

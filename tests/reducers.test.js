@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { fixImage, Strategies } = require("../dist/index.js");
+const { fixImage, Strategies, FixelartInputError } = require("../dist/index.js");
 const { makeImage } = require("./helpers.js");
 
 const reduceOneCell = (pixels, strategy, options = {}) => {
@@ -11,6 +11,86 @@ const reduceOneCell = (pixels, strategy, options = {}) => {
     ...options,
   }).image.data;
 };
+
+test("rejects a missing strategy with a classified error", () => {
+  const image = makeImage(1, 1, () => [10, 20, 30, 255]);
+  assert.throws(
+    () => fixImage(image, {
+      grid: { mode: "manual", columns: [0, 1], rows: [0, 1] },
+    }),
+    (error) => error instanceof FixelartInputError && error.code === "INVALID_STRATEGY",
+  );
+});
+
+for (const [name, strategy] of [
+  ["unknown string", "unknown"],
+  ["unsupported numeric threshold", 0.123],
+]) {
+  test(`rejects an ${name} strategy with a classified error`, () => {
+    const image = makeImage(1, 1, () => [10, 20, 30, 255]);
+    assert.throws(
+      () => fixImage(image, {
+        grid: { mode: "manual", columns: [0, 1], rows: [0, 1] },
+        strategy,
+      }),
+      (error) => error instanceof FixelartInputError && error.code === "INVALID_STRATEGY",
+    );
+  });
+}
+
+for (const [name, tolerance] of [
+  ["negative", -1],
+  ["infinite", Infinity],
+  ["NaN", NaN],
+]) {
+  test(`rejects ${name} tolerance with a classified error`, () => {
+    const image = makeImage(1, 1, () => [10, 20, 30, 255]);
+    assert.throws(
+      () => fixImage(image, {
+        grid: { mode: "manual", columns: [0, 1], rows: [0, 1] },
+        strategy: Strategies.MAJORITY,
+        tolerance,
+      }),
+      (error) => error instanceof FixelartInputError && error.code === "INVALID_TOLERANCE",
+    );
+  });
+}
+
+test("average reduction skips majority counting for a high-cardinality cell", () => {
+  const image = makeImage(65_536, 1, (x) => [
+    x & 255,
+    (x >> 8) & 255,
+    0,
+    255,
+  ]);
+  const startedAt = performance.now();
+  const result = fixImage(image, {
+    grid: { mode: "manual", columns: [0, 65_536], rows: [0, 1] },
+    strategy: Strategies.AVERAGE,
+    tolerance: 0,
+  });
+  const elapsed = performance.now() - startedAt;
+  assert.deepEqual([...result.image.data], [128, 128, 0, 255]);
+  assert.ok(elapsed < 1_500, `average reduction took ${elapsed.toFixed(0)}ms`);
+});
+
+test("exact majority counting is keyed for a high-cardinality cell", () => {
+  const image = makeImage(65_536, 1, (x) => [
+    x & 255,
+    (x >> 8) & 255,
+    0,
+    255,
+  ]);
+  const startedAt = performance.now();
+  const result = fixImage(image, {
+    grid: { mode: "manual", columns: [0, 65_536], rows: [0, 1] },
+    strategy: Strategies.MAJORITY,
+    tolerance: 0,
+  });
+  const elapsed = performance.now() - startedAt;
+  assert.deepEqual([...result.image.data], [0, 0, 0, 255]);
+  assert.ok(elapsed < 1_500, `majority reduction took ${elapsed.toFixed(0)}ms`);
+});
 
 test("majority tolerance zero still counts identical colors", () => {
   const image = makeImage(2, 2, (x, y) =>
