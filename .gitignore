@@ -3,5 +3,6 @@ lib
 dist
 out
 yarn-error.log
+.worktrees/
 */superpowers/*
 .superpowers
