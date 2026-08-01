@@ -49,8 +49,6 @@ const roundedChannels = (
 const rgbaKey = (pixel: Pixel): number =>
   ((pixel[0] * 256 + pixel[1]) * 256 + pixel[2]) * 256 + pixel[3];
 
-const spatialKey = (coordinates: Pixel): string => coordinates.join(",");
-
 const binCoordinates = (pixel: Pixel, binSize: number): Pixel => [
   Math.floor(pixel[0] / binSize),
   Math.floor(pixel[1] / binSize),
@@ -62,19 +60,33 @@ const findToleranceBucket = (
   pixel: Pixel,
   coordinates: Pixel,
   tolerance: number,
-  spatialBuckets: Map<string, ColorBucket[]>,
+  maximumCoordinate: number,
+  spatialBuckets: Map<number, ColorBucket[]>,
 ): ColorBucket | undefined => {
   let found: ColorBucket | undefined;
   for (let redOffset = -1; redOffset <= 1; redOffset += 1) {
+    const red = coordinates[0] + redOffset;
+    if (red < 0 || red > maximumCoordinate) {
+      continue;
+    }
     for (let greenOffset = -1; greenOffset <= 1; greenOffset += 1) {
+      const green = coordinates[1] + greenOffset;
+      if (green < 0 || green > maximumCoordinate) {
+        continue;
+      }
       for (let blueOffset = -1; blueOffset <= 1; blueOffset += 1) {
+        const blue = coordinates[2] + blueOffset;
+        if (blue < 0 || blue > maximumCoordinate) {
+          continue;
+        }
         for (let alphaOffset = -1; alphaOffset <= 1; alphaOffset += 1) {
-          const candidates = spatialBuckets.get(spatialKey([
-            coordinates[0] + redOffset,
-            coordinates[1] + greenOffset,
-            coordinates[2] + blueOffset,
-            coordinates[3] + alphaOffset,
-          ]));
+          const alpha = coordinates[3] + alphaOffset;
+          if (alpha < 0 || alpha > maximumCoordinate) {
+            continue;
+          }
+          const candidates = spatialBuckets.get(
+            ((red * 256 + green) * 256 + blue) * 256 + alpha,
+          );
           if (!candidates) {
             continue;
           }
@@ -115,9 +127,13 @@ export const reduceCell = (
     ? new Map<number, ColorBucket>()
     : undefined;
   const spatialBuckets = needsMajority && tolerance !== 0
-    ? new Map<string, ColorBucket[]>()
+    ? new Map<number, ColorBucket[]>()
+    : undefined;
+  const classifiedColors = spatialBuckets
+    ? new Map<number, ColorBucket>()
     : undefined;
   const binSize = Math.max(tolerance, 1);
+  const maximumBinCoordinate = Math.floor(255 / binSize);
   let winner: ColorBucket | undefined;
   let nextBucketOrder = 0;
 
@@ -162,18 +178,23 @@ export const reduceCell = (
         data[index + 2],
         data[index + 3],
       ];
+      const pixelKey = rgbaKey(pixel);
       let bucket: ColorBucket | undefined;
       let coordinates: Pixel | undefined;
       if (exactBuckets) {
-        bucket = exactBuckets.get(rgbaKey(pixel));
+        bucket = exactBuckets.get(pixelKey);
       } else if (spatialBuckets) {
-        coordinates = binCoordinates(pixel, binSize);
-        bucket = findToleranceBucket(
-          pixel,
-          coordinates,
-          tolerance,
-          spatialBuckets,
-        );
+        bucket = classifiedColors?.get(pixelKey);
+        if (!bucket) {
+          coordinates = binCoordinates(pixel, binSize);
+          bucket = findToleranceBucket(
+            pixel,
+            coordinates,
+            tolerance,
+            maximumBinCoordinate,
+            spatialBuckets,
+          );
+        }
       }
 
       if (bucket) {
@@ -182,9 +203,10 @@ export const reduceCell = (
         bucket = { color: pixel, occurrences: 1, order: nextBucketOrder };
         nextBucketOrder += 1;
         if (exactBuckets) {
-          exactBuckets.set(rgbaKey(pixel), bucket);
-        } else if (spatialBuckets && coordinates) {
-          const key = spatialKey(coordinates);
+          exactBuckets.set(pixelKey, bucket);
+        } else if (spatialBuckets) {
+          coordinates ??= binCoordinates(pixel, binSize);
+          const key = rgbaKey(coordinates);
           const existing = spatialBuckets.get(key);
           if (existing) {
             existing.push(bucket);
@@ -193,6 +215,8 @@ export const reduceCell = (
           }
         }
       }
+
+      classifiedColors?.set(pixelKey, bucket);
 
       if (
         !winner ||

@@ -122,13 +122,13 @@ for (const [name, strategy, expected] of [
   ["quadratic", Strategies.QUADRATIC, 10],
   ["cubic", Strategies.CUBIC, 11],
 ]) {
-  test(`${name} reducer rounds each accumulated channel`, () => {
+  test(`${name} reducer applies its channel formula to varying alpha`, () => {
     const data = reduceOneCell([
-      [1, 1, 1, 255],
-      [4, 4, 4, 255],
-      [16, 16, 16, 255],
+      [1, 1, 1, 1],
+      [4, 4, 4, 4],
+      [16, 16, 16, 16],
     ], strategy);
-    assert.deepEqual([...data], [expected, expected, expected, 255]);
+    assert.deepEqual([...data], [expected, expected, expected, expected]);
   });
 }
 

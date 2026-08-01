@@ -132,6 +132,19 @@ test("manual exact boundaries report median cell dimensions", () => {
   assert.equal(result.grid.estimatedBlockHeight, 2);
 });
 
+for (const [name, image, options, code] of [
+  ["null image", null, { strategy: Strategies.MAJORITY }, "INVALID_IMAGE"],
+  ["null options", makeImage(1, 1, () => [0, 0, 0, 255]), null, "INVALID_OPTIONS"],
+  ["an explicit null grid", makeImage(1, 1, () => [0, 0, 0, 255]), { grid: null, strategy: Strategies.MAJORITY }, "INVALID_GRID_STRUCTURE"],
+]) {
+  test(`rejects ${name} with a classified error`, () => {
+    assert.throws(
+      () => fixImage(image, options),
+      (error) => error instanceof FixelartInputError && error.code === code,
+    );
+  });
+}
+
 test("rejects malformed RGBA length with a classified error", () => {
   assert.throws(
     () => fixImage({ width: 2, height: 2, data: [0, 0, 0, 0] }, {

@@ -14,6 +14,13 @@ import {
 const validStrategies = new Set<unknown>(Object.values(Strategies));
 
 const validateImage = (image: ImageDataLike): void => {
+  if (image === null || typeof image !== "object" || Array.isArray(image)) {
+    throw new FixelartInputError(
+      "INVALID_IMAGE",
+      "Image must be an object",
+    );
+  }
+
   if (
     !Number.isInteger(image.width) ||
     image.width <= 0 ||
@@ -63,6 +70,13 @@ const validateImage = (image: ImageDataLike): void => {
 };
 
 const validateOptions = (options: FixOptions): void => {
+  if (options === null || typeof options !== "object" || Array.isArray(options)) {
+    throw new FixelartInputError(
+      "INVALID_OPTIONS",
+      "Options must be an object",
+    );
+  }
+
   if (!validStrategies.has(options.strategy)) {
     throw new FixelartInputError(
       "INVALID_STRATEGY",
@@ -91,6 +105,13 @@ const resolveGrid = (
   image: ImageDataLike,
   options: GridOptions,
 ): GridMetadata => {
+  if (options === null || typeof options !== "object" || Array.isArray(options)) {
+    throw new FixelartInputError(
+      "INVALID_GRID_STRUCTURE",
+      "Grid must be an object",
+    );
+  }
+
   if (options.mode === "auto") {
     return detectAutoGrid(image, options);
   }
@@ -109,7 +130,10 @@ export const fixImage = (
 ): FixResult => {
   validateImage(image);
   validateOptions(options);
-  const grid = resolveGrid(image, options.grid ?? { mode: "auto" });
+  const grid = resolveGrid(
+    image,
+    options.grid === undefined ? { mode: "auto" } : options.grid,
+  );
   return {
     image: renderGrid(
       image,

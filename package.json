@@ -1,6 +1,6 @@
 {
   "name": "fixelart",
-  "description": "Tool to fix AI-generated pixelart - or just turn your image into pixelart",
+  "description": "Reconstruct the intended grid in AI-generated pixel art",
   "version": "3.0.0",
   "main": "dist/index.js",
   "bin": {

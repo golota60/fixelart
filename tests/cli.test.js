@@ -82,6 +82,8 @@ test("built CLI exposes only the v3 grid and scale options", () => {
   assert.match(result.stdout, /--grid-options <json>/);
   assert.match(result.stdout, /--scale <number>/);
   assert.match(result.stdout, /--algo <strategy>/);
+  assert.match(result.stdout, /intended grid/i);
+  assert.doesNotMatch(result.stdout, /turn .*PNG into pixel art/i);
   assert.doesNotMatch(result.stdout, /--shrink|-pw,|--pixel-width|-ph,|--pixel-height/);
 });
 

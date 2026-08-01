@@ -258,7 +258,7 @@ const program = new Command();
 
 program
   .name("fixelart")
-  .description("Fix AI-generated pixel art or turn a PNG into pixel art")
+  .description("Reconstruct the intended grid in AI-generated pixel art")
   .version(packageJson.version)
   .argument("<filename>", "PNG file to process")
   .requiredOption("-a, --algo <strategy>", "processing algorithm", parseStrategy)

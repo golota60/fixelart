@@ -3,7 +3,7 @@ import type { StrategiesType } from "./reducers";
 export interface ImageDataLike {
   readonly width: number;
   readonly height: number;
-  readonly data: Buffer | Uint8Array | Uint8ClampedArray | readonly number[];
+  readonly data: Uint8Array | Uint8ClampedArray | readonly number[];
 }
 
 export interface AutoGridOptions {

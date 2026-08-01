@@ -3,12 +3,13 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { PNG } = require("pngjs");
+require("ts-node/register/transpile-only");
 const {
-  __estimatePeriodForTesting,
   fixImage,
   FixelartInputError,
   Strategies,
 } = require("../dist/index.js");
+const { estimatePeriod } = require("../src/grid/period.ts");
 const { blendPixels, expandGrid, makeImage } = require("./helpers.js");
 
 const colors = [
@@ -312,7 +313,7 @@ test("period ranking prefers higher evidence before boundary support", () => {
     [7, -0.6875], [15, -0.6875], [2, -0.25],
   ]);
 
-  assert.deepEqual(__estimatePeriodForTesting(features), {
+  assert.deepEqual(estimatePeriod(features), {
     period: 4,
     phase: 1,
   });
@@ -325,7 +326,7 @@ test("period ranking prefers more supported boundaries when evidence ties", () =
     [7, -0.625], [15, -0.625], [2, -0.25],
   ]);
 
-  assert.deepEqual(__estimatePeriodForTesting(features), {
+  assert.deepEqual(estimatePeriod(features), {
     period: 8,
     phase: 3,
   });
@@ -339,7 +340,7 @@ test("period ranking prefers the smaller period when evidence and support tie", 
     [12, -0.25], [14, -0.25], [15, -0.25], [16, -0.25],
   ]);
 
-  assert.deepEqual(__estimatePeriodForTesting(features), {
+  assert.deepEqual(estimatePeriod(features), {
     period: 4,
     phase: 1,
   });
@@ -353,7 +354,7 @@ test("period ranking prefers the smaller phase when all other ranks tie", () => 
     [8, -0.25], [9, -0.25], [10, -0.25],
   ]);
 
-  assert.deepEqual(__estimatePeriodForTesting(features), {
+  assert.deepEqual(estimatePeriod(features), {
     period: 5,
     phase: 1,
   });

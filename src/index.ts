@@ -1,8 +1,7 @@
-export * from "./errors";
-export * from "./fixImage";
-export { estimatePeriod as __estimatePeriodForTesting } from "./grid/period";
-export * from "./reducers";
-export * from "./render";
+export { FixelartInputError } from "./errors";
+export { fixImage } from "./fixImage";
+export { Strategies } from "./reducers";
+export type { StrategiesType } from "./reducers";
 export type {
   AutoGridOptions,
   BoundaryManualGridOptions,

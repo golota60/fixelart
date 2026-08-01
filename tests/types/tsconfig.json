@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "lib": ["ES2020", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Node",
+    "noEmit": true,
+    "strict": true,
+    "types": []
+  },
+  "files": ["browser-consumer.ts"]
+}
