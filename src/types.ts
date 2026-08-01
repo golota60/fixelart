@@ -1,4 +1,4 @@
-import { StrategiesType } from "./utils";
+import type { StrategiesType } from "./reducers";
 
 export interface ImageDataLike {
   width: number;

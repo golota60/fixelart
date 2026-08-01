@@ -13,6 +13,10 @@ test("manual exact boundaries produce one output pixel per cell", () => {
   assert.deepEqual(result.grid.columns, [0, 2, 4]);
   assert.deepEqual(result.grid.rows, [0, 2]);
   assert.ok(result.image.data instanceof Uint8ClampedArray);
+  assert.deepEqual([...result.image.data], [
+    10, 20, 30, 255,
+    200, 210, 220, 255,
+  ]);
 });
 
 test("manual regular grids preserve partial edge cells", () => {

@@ -1,5 +1,7 @@
 export * from "./errors";
 export * from "./fixImage";
+export * from "./reducers";
+export * from "./render";
 export type {
   AutoGridOptions,
   BoundaryManualGridOptions,
@@ -11,4 +13,3 @@ export type {
   ImageDataLike,
   RegularManualGridOptions,
 } from "./types";
-export * from "./utils";

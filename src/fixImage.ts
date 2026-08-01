@@ -1,5 +1,6 @@
 import { FixelartInputError } from "./errors";
 import { resolveManualGrid } from "./grid/manual";
+import { renderGrid } from "./render";
 import { FixOptions, FixResult, ImageDataLike } from "./types";
 
 export const fixImage = (
@@ -69,15 +70,15 @@ export const fixImage = (
   }
 
   const grid = resolveManualGrid(image, options.grid);
-  const width = (grid.columns.length - 1) * scale;
-  const height = (grid.rows.length - 1) * scale;
 
   return {
-    image: {
-      width,
-      height,
-      data: new Uint8ClampedArray(width * height * 4),
-    },
+    image: renderGrid(
+      image,
+      grid,
+      options.strategy,
+      options.tolerance ?? 1,
+      scale,
+    ),
     grid,
   };
 };
