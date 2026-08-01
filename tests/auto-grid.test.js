@@ -5,7 +5,7 @@ const {
   fixImage,
   Strategies,
 } = require("../dist/index.js");
-const { expandGrid, makeImage } = require("./helpers.js");
+const { blendPixels, expandGrid, makeImage } = require("./helpers.js");
 
 const colors = [
   [220, 20, 40, 255],
@@ -58,6 +58,56 @@ test("auto mode estimates rectangular source block axes independently", () => {
   assert.deepEqual(result.grid.rows, [0, 3, 6, 9, 12, 15, 18]);
   assert.equal(result.grid.estimatedBlockWidth, 5);
   assert.equal(result.grid.estimatedBlockHeight, 3);
+});
+
+test("auto mode optimizes moderately uneven row and column boundaries", () => {
+  const logicalPixels = logicalFixture(4, 3);
+  const fixture = expandGrid({
+    columnWidths: [4, 5, 3, 4],
+    rowHeights: [3, 4, 3],
+    logicalPixels,
+  });
+
+  const result = detect(fixture);
+
+  assert.equal(result.grid.estimatedBlockWidth, 4);
+  assert.equal(result.grid.estimatedBlockHeight, 4);
+  assert.deepEqual(result.grid.columns, [0, 4, 9, 12, 16]);
+  assert.deepEqual(result.grid.rows, [0, 3, 7, 10]);
+  assert.deepEqual([...result.image.data], logicalPixels.flat(2));
+});
+
+test("auto mode recovers uneven boundaries through deterministic noise and blur", () => {
+  const logicalPixels = logicalFixture(5, 4);
+  const fixture = expandGrid({
+    columnWidths: [4, 5, 3, 4, 4],
+    rowHeights: [3, 4, 3, 3],
+    logicalPixels,
+    mutate: ({ x, y, row, column, original }) => {
+      if (x === 9 && column === 2) {
+        return blendPixels(logicalPixels[row][column - 1], original);
+      }
+      if ((x * 17 + y * 31) % 29 === 0) {
+        return [127, 131, 137, 255];
+      }
+      return original;
+    },
+  });
+
+  const automatic = detect(fixture);
+  const replay = fixImage(fixture, {
+    grid: {
+      mode: "manual",
+      columns: automatic.grid.columns,
+      rows: automatic.grid.rows,
+    },
+    strategy: Strategies.MAJORITY,
+  });
+
+  assert.deepEqual(automatic.grid.columns, [0, 4, 9, 12, 16, 20]);
+  assert.deepEqual(automatic.grid.rows, [0, 3, 7, 10, 13]);
+  assert.deepEqual([...automatic.image.data], logicalPixels.flat(2));
+  assert.deepEqual([...replay.image.data], [...automatic.image.data]);
 });
 
 test("auto mode includes image edges around a shifted regular lattice", () => {

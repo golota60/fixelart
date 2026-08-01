@@ -1,6 +1,54 @@
 import { AutoGridOptions, GridMetadata, ImageDataLike } from "../types";
-import { buildAxisFeatures } from "./features";
+import { AxisFeatures, buildAxisFeatures } from "./features";
+import { optimizeBoundaries } from "./optimize";
 import { estimatePeriod, PeriodEstimate } from "./period";
+
+const refineFundamentalPeriod = (
+  features: AxisFeatures,
+  estimate: PeriodEstimate,
+  expectedPeriod?: number,
+): PeriodEstimate => {
+  if (
+    Number.isFinite(expectedPeriod) ||
+    estimate.period < 4 ||
+    estimate.period % 2 !== 0
+  ) {
+    return estimate;
+  }
+
+  const period = estimate.period / 2;
+  const phase = estimate.phase % period;
+  let baseline = 0;
+  for (let coordinate = 1; coordinate < features.length; coordinate += 1) {
+    baseline += features.transitions[coordinate];
+  }
+  baseline /= Math.max(1, features.length - 1);
+
+  const radius = Math.max(1, Math.floor(period / 3));
+  let expectedCount = 0;
+  let supportedCount = 0;
+  for (let coordinate = 1; coordinate < features.length; coordinate += 1) {
+    if (coordinate % period !== phase) {
+      continue;
+    }
+    expectedCount += 1;
+    let localMaximum = 0;
+    for (
+      let candidate = Math.max(1, coordinate - radius);
+      candidate <= Math.min(features.length - 1, coordinate + radius);
+      candidate += 1
+    ) {
+      localMaximum = Math.max(localMaximum, features.transitions[candidate]);
+    }
+    if (localMaximum > baseline) {
+      supportedCount += 1;
+    }
+  }
+
+  return expectedCount >= 2 && supportedCount === expectedCount
+    ? { period, phase }
+    : estimate;
+};
 
 const regularBoundaries = (
   length: number,
@@ -19,19 +67,29 @@ export const detectAutoGrid = (
   image: ImageDataLike,
   options: AutoGridOptions,
 ): GridMetadata => {
-  const horizontal = estimatePeriod(
-    buildAxisFeatures(image, "x"),
+  const horizontalFeatures = buildAxisFeatures(image, "x");
+  const verticalFeatures = buildAxisFeatures(image, "y");
+  const horizontal = refineFundamentalPeriod(
+    horizontalFeatures,
+    estimatePeriod(horizontalFeatures, options.expectedBlockWidth),
     options.expectedBlockWidth,
   );
-  const vertical = estimatePeriod(
-    buildAxisFeatures(image, "y"),
+  const vertical = refineFundamentalPeriod(
+    verticalFeatures,
+    estimatePeriod(verticalFeatures, options.expectedBlockHeight),
     options.expectedBlockHeight,
   );
+  const expectedColumns = regularBoundaries(image.width, horizontal);
+  const expectedRows = regularBoundaries(image.height, vertical);
 
   return {
     mode: "auto",
-    columns: regularBoundaries(image.width, horizontal),
-    rows: regularBoundaries(image.height, vertical),
+    columns: optimizeBoundaries(
+      horizontalFeatures,
+      expectedColumns,
+      horizontal.period,
+    ),
+    rows: optimizeBoundaries(verticalFeatures, expectedRows, vertical.period),
     estimatedBlockWidth: horizontal.period,
     estimatedBlockHeight: vertical.period,
   };

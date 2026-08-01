@@ -8,6 +8,10 @@ const makeImage = (width, height, pixelAt) => {
   return { width, height, data };
 };
 
+const blendPixels = (left, right) => left.map((value, channel) =>
+  Math.round((value + right[channel]) / 2)
+);
+
 const expandGrid = ({ columnWidths, rowHeights, logicalPixels, mutate }) => {
   const columns = [0];
   const rows = [0];
@@ -28,4 +32,4 @@ const expandGrid = ({ columnWidths, rowHeights, logicalPixels, mutate }) => {
   return { ...image, columns, rows };
 };
 
-module.exports = { expandGrid, makeImage };
+module.exports = { blendPixels, expandGrid, makeImage };
