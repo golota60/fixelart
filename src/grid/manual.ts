@@ -10,7 +10,21 @@ export const resolveManualGrid = (
   image: Pick<ImageDataLike, "width" | "height">,
   options: RegularManualGridOptions | BoundaryManualGridOptions,
 ): GridMetadata => {
-  if ("columns" in options) {
+  if ("columns" in options || "rows" in options) {
+    if (!("columns" in options) || !("rows" in options)) {
+      throw new FixelartInputError(
+        "INVALID_BOUNDARY_STRUCTURE",
+        "Exact manual grids require columns and rows arrays",
+      );
+    }
+
+    if (!Array.isArray(options.columns) || !Array.isArray(options.rows)) {
+      throw new FixelartInputError(
+        "INVALID_BOUNDARY_STRUCTURE",
+        "Exact manual grids require columns and rows arrays",
+      );
+    }
+
     if (
       options.columns[0] !== 0 ||
       options.columns[options.columns.length - 1] !== image.width ||

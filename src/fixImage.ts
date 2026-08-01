@@ -36,16 +36,21 @@ export const fixImage = (
     );
   }
 
-  if (
-    Array.isArray(image.data) &&
-    image.data.some(
-      (value) => !Number.isInteger(value) || value < 0 || value > 255,
-    )
-  ) {
-    throw new FixelartInputError(
-      "INVALID_RGBA_VALUE",
-      "RGBA array values must be integers from 0 to 255",
-    );
+  if (Array.isArray(image.data)) {
+    for (let index = 0; index < image.data.length; index += 1) {
+      const value = image.data[index];
+      if (
+        !Object.prototype.hasOwnProperty.call(image.data, index) ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value > 255
+      ) {
+        throw new FixelartInputError(
+          "INVALID_RGBA_VALUE",
+          "RGBA array values must be integers from 0 to 255",
+        );
+      }
+    }
   }
 
   const scale = options.scale ?? 1;

@@ -81,6 +81,18 @@ test("rejects unsupported RGBA array values", () => {
   }
 });
 
+test("rejects sparse RGBA arrays with a classified error", () => {
+  const data = [0, 0, 0, 255];
+  delete data[2];
+  assert.throws(
+    () => fixImage({ width: 1, height: 1, data }, {
+      grid: { mode: "manual", columns: [0, 1], rows: [0, 1] },
+      strategy: Strategies.MAJORITY,
+    }),
+    (error) => error instanceof FixelartInputError && error.code === "INVALID_RGBA_VALUE",
+  );
+});
+
 test("rejects nonpositive or noninteger image dimensions", () => {
   for (const image of [
     { width: 1.5, height: 2, data: new Uint8ClampedArray(12) },
@@ -92,6 +104,33 @@ test("rejects nonpositive or noninteger image dimensions", () => {
         strategy: Strategies.MAJORITY,
       }),
       (error) => error instanceof FixelartInputError && error.code === "INVALID_IMAGE_DIMENSIONS",
+    );
+  }
+});
+
+test("rejects missing exact boundary properties with a classified error", () => {
+  const image = makeImage(4, 4, () => [0, 0, 0, 255]);
+  for (const grid of [
+    { mode: "manual", columns: [0, 4] },
+    { mode: "manual", rows: [0, 4] },
+  ]) {
+    assert.throws(
+      () => fixImage(image, { grid, strategy: Strategies.MAJORITY }),
+      (error) => error instanceof FixelartInputError && error.code === "INVALID_BOUNDARY_STRUCTURE",
+    );
+  }
+});
+
+test("rejects non-array exact boundary properties with a classified error", () => {
+  const image = makeImage(4, 4, () => [0, 0, 0, 255]);
+  const arrayLikeBoundaries = { 0: 0, 1: 4, length: 2 };
+  for (const grid of [
+    { mode: "manual", columns: arrayLikeBoundaries, rows: [0, 4] },
+    { mode: "manual", columns: [0, 4], rows: arrayLikeBoundaries },
+  ]) {
+    assert.throws(
+      () => fixImage(image, { grid, strategy: Strategies.MAJORITY }),
+      (error) => error instanceof FixelartInputError && error.code === "INVALID_BOUNDARY_STRUCTURE",
     );
   }
 });
