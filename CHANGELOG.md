@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.0.0](https://github.com/golota60/fixelart/compare/v0.0.8...v1.0.0) (2026-08-01)
+
+
+### Features
+
+* allow to use as CLI ([#2](https://github.com/golota60/fixelart/issues/2)) ([12b7667](https://github.com/golota60/fixelart/commit/12b766753a342194ba794e573620993ac1d9cf13))
+
 ### [0.0.9](https://github.com/golota60/fixelart/compare/v0.0.8...v0.0.9) (2023-04-22)
 
 ### [0.0.8](https://github.com/golota60/fixelart/compare/v0.0.7...v0.0.8) (2023-04-22)
